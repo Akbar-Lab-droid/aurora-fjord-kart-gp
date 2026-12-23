@@ -33,16 +33,17 @@ export const ITEMS = {
   magnet: { name: 'Coin Magnet',   icon: '🧲', color: '#ffd94d' },
 };
 
-// The eight racers: name, kart colour, helmet colour, top-speed factor.
+// The eight racers: name, kart colour, helmet colour, top-speed
+// factor and the number painted on the driver's back.
 export const RACERS = [
-  { name: 'YOU',   kart: '#ffcf3f', helmet: '#e63b2e', skill: 1.00 },
-  { name: 'SIV',   kart: '#ff5d8f', helmet: '#7b2ff7', skill: 0.985 },
-  { name: 'BJORN', kart: '#3fa7ff', helmet: '#123a6d', skill: 0.975 },
-  { name: 'MIRA',  kart: '#39d98a', helmet: '#0c5c38', skill: 0.965 },
-  { name: 'OTTO',  kart: '#ff7a3c', helmet: '#5c2a0c', skill: 0.955 },
-  { name: 'FREYA', kart: '#b78bff', helmet: '#3d1a78', skill: 0.945 },
-  { name: 'KAI',   kart: '#2ee6d6', helmet: '#075e57', skill: 0.935 },
-  { name: 'NOVA',  kart: '#f2f2f2', helmet: '#22264a', skill: 0.925 },
+  { name: 'YOU',   kart: '#ffcf3f', helmet: '#e63b2e', skill: 1.00, num: 1 },
+  { name: 'SIV',   kart: '#ff5d8f', helmet: '#7b2ff7', skill: 0.985, num: 2 },
+  { name: 'BJORN', kart: '#3fa7ff', helmet: '#123a6d', skill: 0.975, num: 3 },
+  { name: 'MIRA',  kart: '#39d98a', helmet: '#0c5c38', skill: 0.965, num: 4 },
+  { name: 'OTTO',  kart: '#ff7a3c', helmet: '#5c2a0c', skill: 0.955, num: 5 },
+  { name: 'FREYA', kart: '#b78bff', helmet: '#3d1a78', skill: 0.945, num: 6 },
+  { name: 'KAI',   kart: '#2ee6d6', helmet: '#075e57', skill: 0.935, num: 7 },
+  { name: 'NOVA',  kart: '#f2f2f2', helmet: '#22264a', skill: 0.925, num: 8 },
 ];
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

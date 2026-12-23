@@ -5,10 +5,10 @@
 
 import {
   VIEW_W, VIEW_H, SEG_LEN, ROAD_W, PLAYER_Z, MAX_SPEED, ACCEL, BRAKE, DECEL,
-  OFFROAD_DECEL, OFFROAD_LIMIT, CENTRIFUGAL, TOTAL_LAPS, RACERS, clamp, increase, overlap,
+  OFFROAD_DECEL, OFFROAD_LIMIT, CENTRIFUGAL, TOTAL_LAPS, RACERS, ITEMS, clamp, increase, overlap,
 } from './config.js';
 import { buildTrack, findSegment } from './track.js';
-import { drawSky, drawRoad, drawPlayerKart } from './render.js';
+import { drawSky, drawRoad, drawPlayerKart, drawFireworks } from './render.js';
 import { drawHud, drawCountdown, drawTitle, drawResults, drawPaused } from './hud.js';
 import { initInput, keys, takeItemPress, takeConfirm, clearQueues } from './input.js';
 import { initAudio, engineSound, sfx } from './audio.js';
@@ -43,8 +43,9 @@ const state = {
   time: 0, raceTime: 0, countdownT: 0, lastCount: 4,
   position: 0, playerX: 0, speed: 0, steerVis: 0,
   lap: 1, lapStart: 0, bestLap: null, lastLap: null,
-  coins: 0, item: null, boostT: 0, shieldT: 0, magnetT: 0, spinT: 0,
-  driftCharge: 0, drifting: false, offroad: false,
+  coins: 0, item: null, pendingItem: null, rouletteT: 0,
+  boostT: 0, shieldT: 0, magnetT: 0, spinT: 0,
+  driftCharge: 0, drifting: false, offroad: false, slipstream: 0, celebrate: false,
   message: '', messageT: 0, skyOffset: 0, hillOffset: 0,
   finishPosition: null, confetti: [],
 };
@@ -54,6 +55,8 @@ function resetRace() {
   state.position = 0; state.playerX = 0.0; state.speed = 0;
   state.lap = 1; state.raceTime = 0; state.lapStart = 0;
   state.bestLap = null; state.coins = 0; state.item = null;
+  state.pendingItem = null; state.rouletteT = 0; state.slipstream = 0;
+  state.celebrate = false;
   state.boostT = state.shieldT = state.magnetT = state.spinT = 0;
   state.driftCharge = 0; state.finishPosition = null; state.confetti = [];
   for (const seg of segments) for (const pk of seg.pickups) { pk.taken = false; pk.respawn = 0; }
@@ -116,7 +119,8 @@ function grantItem() {
   const pool = pos >= 6 ? ['ember', 'ember', 'frost', 'magnet']
              : pos >= 3 ? ['ember', 'bubble', 'frost', 'magnet']
              : ['bubble', 'magnet', 'ember'];
-  state.item = pool[Math.floor(Math.random() * pool.length)];
+  state.pendingItem = pool[Math.floor(Math.random() * pool.length)];
+  state.rouletteT = 0.95;
   sfx.item();
 }
 
@@ -180,6 +184,19 @@ function updatePlayer(dt) {
     else { showMessage(`LAP ${state.lap}/${TOTAL_LAPS}`); sfx.lap(); }
   }
 
+  // Slipstream: sit in a rival's wake to charge a wind boost.
+  const wake = rivals.some(r => {
+    const gap = r.total - playerTotal();
+    return gap > SEG_LEN * 1.5 && gap < SEG_LEN * 15
+        && Math.abs(r.offset - state.playerX) < 0.38 && speedRatio > 0.5;
+  });
+  state.slipstream = clamp(state.slipstream + (wake ? dt * 0.55 : -dt * 0.8), 0, 1);
+  if (state.slipstream >= 1) {
+    state.slipstream = 0.35;
+    state.boostT = Math.max(state.boostT, 1.1);
+    showMessage('💨 SLIPSTREAM BOOST!', 1.4); sfx.drift();
+  }
+
   collectPickups(playerSegment);
   collideRivals(playerSegment);
   if (takeItemPress()) useItem();
@@ -191,7 +208,7 @@ function collectPickups(playerSegment) {
     const reach = pk.kind === 'coin' && state.magnetT > 0 ? 1.6 : 0.42;
     if (!overlap(state.playerX, 0.55, pk.offset, 0.5, reach / 0.42)) continue;
     if (pk.kind === 'item') {
-      if (state.item) continue;
+      if (state.item || state.pendingItem) continue;
       pk.taken = true; pk.respawn = 9; grantItem();
     } else if (pk.kind === 'coin') {
       pk.taken = true; pk.respawn = 14; state.coins++; sfx.coin();
@@ -289,6 +306,14 @@ function update(dt) {
       if (pk.taken && pk.respawn > 0) { pk.respawn -= dt; if (pk.respawn <= 0) pk.taken = false; }
   if (state.shieldT > 0) state.shieldT -= dt;
   if (state.magnetT > 0) state.magnetT -= dt;
+  if (state.rouletteT > 0) {
+    state.rouletteT -= dt;
+    if (state.rouletteT <= 0 && state.pendingItem) {
+      state.item = state.pendingItem; state.pendingItem = null;
+      showMessage(`${ITEMS[state.item].icon} ${ITEMS[state.item].name.toUpperCase()}!`, 1.5);
+      sfx.item();
+    }
+  }
 
   const speedRatio = state.speed / MAX_SPEED;
   const baseSegment = findSegment(state.position);
@@ -339,8 +364,14 @@ function hudState() {
   });
   const [px, py] = minimap[Math.floor((state.position + PLAYER_Z) / SEG_LEN) % segments.length];
   dots.push({ x: px, y: py, color: RACERS[0].kart, isPlayer: true });
+  const rouletteKeys = Object.keys(ITEMS);
   return {
+    phase: state.phase, time: state.time,
     lap: state.lap, raceTime: state.raceTime, bestLap: state.bestLap,
+    lapProgress: state.lap === 1 && state.position > trackLength / 2 ? 0 : state.position / trackLength,
+    rouletteIcon: state.rouletteT > 0
+      ? rouletteKeys[Math.floor(state.time * 11) % rouletteKeys.length] : null,
+    slipstream: state.slipstream, magnetT: state.magnetT, shieldT: state.shieldT,
     position: pos, aheadName: pos > 1 ? rows[pos - 2].name : '',
     coins: state.coins, item: state.item, speedRatio: state.speed / MAX_SPEED,
     boostT: state.boostT, message: state.message, messageT: state.messageT,
@@ -358,11 +389,16 @@ function render() {
   drawRoad(ctx, {
     segments, trackLength, position: state.position,
     playerX: state.playerX, time: state.time, racers: RACERS,
+    namePlates: state.phase !== 'title',
+    countdown: state.phase === 'countdown'
+      ? Math.min(5, Math.max(1, Math.ceil(state.countdownT - 0.6) * 2 - 1)) : 0,
   });
+  if (state.celebrate || state.phase === 'finished') drawFireworks(ctx, state.time);
   if (state.phase !== 'title') {
     drawPlayerKart(ctx, {
       speedRatio: state.speed / MAX_SPEED, steer: state.steerVis,
-      drift: state.drifting, boostT: state.boostT, shieldT: state.shieldT,
+      drift: state.drifting, driftCharge: state.driftCharge,
+      boostT: state.boostT, shieldT: state.shieldT, slipstream: state.slipstream,
       spinT: state.spinT, offroad: state.offroad, racer: RACERS[0],
     }, state.time);
   }
@@ -387,17 +423,18 @@ function render() {
 function applyShotScene(name) {
   if (name === 'grid') {
     startRace(); state.phase = 'countdown'; state.countdownT = 3.4; state.lastCount = 3;
-    state.position = trackLength - SEG_LEN * 16;
-    rivals.forEach((r, i) => { r.z = increase(state.position, SEG_LEN * (5 + i * 2.6), trackLength); r.offset = i % 2 ? 0.45 : -0.45; r.total = playerTotal() + SEG_LEN * (5 + i * 2.6); });
+    state.position = trackLength - SEG_LEN * 23;
+    rivals.forEach((r, i) => { r.z = increase(state.position, SEG_LEN * (7.2 + i * 2.4), trackLength); r.offset = i % 2 ? -0.38 : 0.38; r.total = playerTotal() + SEG_LEN * (7.2 + i * 2.4); });
     state.lap = 1; state.item = 'ember'; state.coins = 4;
   } else if (name === 'race') {
     startRace(); state.phase = 'racing';
     state.position = trackLength * 0.30; state.speed = MAX_SPEED * 0.94;
     state.lap = 2; state.raceTime = 96.4; state.bestLap = 47.2; state.coins = 13;
-    state.item = 'frost'; state.boostT = 1.2; state.drifting = true; state.driftCharge = 0.8;
+    state.item = 'frost'; state.boostT = 1.2; state.drifting = true; state.driftCharge = 0.82;
+    state.slipstream = 0.85;
     state.playerX = -0.25; state.steerVis = -0.8;
     rivals.forEach((r, i) => {
-      r.z = increase(state.position, SEG_LEN * (7 + i * 6), trackLength);
+      r.z = increase(state.position, SEG_LEN * (5.5 + i * 4.6), trackLength);
       r.offset = [-0.5, 0.4, -0.1, 0.6, -0.6, 0.15, -0.35][i];
       r.speed = MAX_SPEED * 0.9; r.boostT = i === 1 ? 1 : 0; r.shieldT = i === 3 ? 5 : 0;
       r.total = playerTotal() + (i < 2 ? SEG_LEN * (22 - i * 9) : -SEG_LEN * (14 + i * 11));
@@ -407,12 +444,13 @@ function applyShotScene(name) {
     startRace(); state.phase = 'racing';
     // Just before an item row, shield up, rivals close ahead.
     const rowSeg = Math.floor(segments.length * 0.52);
-    state.position = rowSeg * SEG_LEN - SEG_LEN * 13;
+    state.position = rowSeg * SEG_LEN - SEG_LEN * 11;
     state.speed = MAX_SPEED * 0.88; state.lap = 2; state.raceTime = 71.8;
     state.bestLap = 46.9; state.coins = 17; state.shieldT = 6; state.item = null;
+    state.pendingItem = 'ember'; state.rouletteT = 0.7;
     state.playerX = 0.1;
     rivals.forEach((r, i) => {
-      r.z = increase(state.position, SEG_LEN * (22 + i * 7), trackLength);
+      r.z = increase(state.position, SEG_LEN * (15 + i * 5.5), trackLength);
       r.offset = [0.5, -0.45, 0.1, -0.6, 0.65, -0.15, 0.3][i];
       r.speed = MAX_SPEED * 0.9;
       r.total = playerTotal() + (i < 3 ? SEG_LEN * (30 - i * 8) : -SEG_LEN * (16 + i * 10));
@@ -420,11 +458,12 @@ function applyShotScene(name) {
     showMessage('🫧 BUBBLE SHIELD!', 2);
   } else if (name === 'finish') {
     startRace(); state.phase = 'racing';
-    state.position = trackLength - SEG_LEN * 30;
+    state.position = trackLength - SEG_LEN * 14;
     state.speed = MAX_SPEED * 1.05; state.lap = 3; state.raceTime = 141.6;
     state.bestLap = 45.8; state.coins = 21; state.item = 'ember'; state.boostT = 1.6;
+    state.celebrate = true;
     rivals.forEach((r, i) => {
-      r.z = increase(state.position, SEG_LEN * (44 + i * 14), trackLength);
+      r.z = increase(state.position, SEG_LEN * (25 + i * 10), trackLength);
       r.offset = [-0.5, 0.45, -0.1, 0.6, -0.6, 0.2, -0.3][i];
       r.speed = MAX_SPEED * 0.92; r.total = 2 * trackLength + r.z; r.lap = 3;
     });
@@ -444,7 +483,7 @@ if (shot) applyShotScene(shot);
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (!state.paused && !shot) update(dt);
   else if (shot) { state.time += dt; }

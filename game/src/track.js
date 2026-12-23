@@ -102,17 +102,29 @@ function dressTrack() {
   const total = segments.length;
   for (let n = 0; n < total; n++) {
     // Lanterns line both edges every few segments — the track's signature.
-    if (n % 6 === 0) { addSprite(n, 'lantern', -1.35); addSprite(n, 'lantern', 1.35); }
-    if (n % 9 === 4) addSprite(n, 'pine', -(2.2 + rand() * 2.4));
-    if (n % 11 === 7) addSprite(n, 'pine', 2.2 + rand() * 2.4);
-    if (n % 37 === 12) addSprite(n, 'rock', (rand() < 0.5 ? -1 : 1) * (2.6 + rand() * 1.6));
+    if (n % 5 === 0) { addSprite(n, 'lantern', -1.32); addSprite(n, 'lantern', 1.32); }
+    // Two staggered rows of snowy pines crowd both verges.
+    if (n % 7 === 3) addSprite(n, 'pine', -(2.0 + rand() * 1.6));
+    if (n % 7 === 6) addSprite(n, 'pine', 2.0 + rand() * 1.6);
+    if (n % 13 === 8) addSprite(n, 'pine', -(3.6 + rand() * 2.2));
+    if (n % 13 === 11) addSprite(n, 'pine', 3.6 + rand() * 2.2);
+    // Lit fjord cabins with smoking chimneys dot the shore.
+    if (n % 47 === 20) addSprite(n, 'cabin', (Math.floor(n / 47) % 2 ? -1 : 1) * 3.2);
+    if (n % 37 === 12) addSprite(n, 'rock', (rand() < 0.5 ? -1 : 1) * (2.4 + rand() * 1.4));
     if (n % 53 === 20) addSprite(n, 'sign', 1.7);
+    if (n % 29 === 10) { addSprite(n, 'banner', -1.85); addSprite(n, 'banner', 1.85); }
   }
-  // Start/finish dressing: gantry, grandstands, banner poles.
+  // Bunting arches dress the corners and item rows.
+  for (const frac of [0.16, 0.315, 0.44, 0.535, 0.66, 0.86])
+    addSprite(Math.floor(total * frac), 'arch', 0);
+  // Start/finish dressing: gantry, grandstands, banner poles — plus
+  // stands at the fast sweeper and the second item row so the whole
+  // lap feels like a festival, not just the home straight.
   addSprite(2, 'gantry', 0);
-  for (const n of [6, 14, 22, total - 18, total - 10]) {
-    addSprite(n, 'stand', -3.4);
-    addSprite(n + 3, 'stand', 3.4);
+  for (const n of [6, 14,
+                   Math.floor(total * 0.325), Math.floor(total * 0.528)]) {
+    addSprite(n, 'stand', -3.7);
+    addSprite(n + 3, 'stand', 3.7);
   }
   for (const n of [4, 12, 20, total - 14]) {
     addSprite(n, 'banner', -1.8);
