@@ -308,7 +308,10 @@ function update(dt) {
       state.lastCount = n;
       if (n > 0) sfx.beep(); else { sfx.go(); showMessage('GO! GO! GO!', 1.2); }
     }
-    if (state.countdownT <= 0.6) state.phase = 'racing';
+    if (state.countdownT <= 0.6) {
+      state.phase = 'racing';
+      if (keys.up) { state.boostT = 0.9; showMessage('🚀 PERFECT LAUNCH!', 1.4); }
+    }
     updateRivals(0);
   } else if (state.phase === 'racing') {
     state.raceTime += dt;
